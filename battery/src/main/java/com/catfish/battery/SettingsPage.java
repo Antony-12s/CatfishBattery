@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -1027,8 +1028,47 @@ final class SettingsPage extends FrameLayout {
         e.setMinHeight(ui.dp(76));
         e.setBackground(ui.box(ui.night ? 0x08FFFFFF : ui.surface, ui.night ? 0x334CC9F0 : ui.panelEdge, 14));
         e.setText(value);
-        if (number) e.setTag(Boolean.TRUE);
+        if (number) {
+            e.setTag(Boolean.TRUE);
+            // the car's own pad has no decimal point, so number boxes use the in-app pad instead
+            e.setShowSoftInputOnFocus(false);
+            e.setOnClickListener(v -> showKeypad(e));
+            e.setOnFocusChangeListener((v, focused) -> { if (focused) showKeypad(e); });
+        }
         return e;
+    }
+
+    private PopupWindow keypad;
+
+    /** A small pad beside the box: 0-9, a decimal point, backspace and done. Each key goes through PriceKeypad. */
+    private void showKeypad(EditText target) {
+        if (keypad != null && keypad.isShowing()) return;
+        LinearLayout pad = ui.column();
+        pad.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+        pad.setBackground(ui.box(ui.panel, ui.panelEdge, 14));
+        String[][] rows = { { "1", "2", "3" }, { "4", "5", "6" }, { "7", "8", "9" }, { ".", "0", "back" } };
+        for (String[] row : rows) {
+            LinearLayout line = ui.row();
+            for (String key : row) {
+                Button b = ui.button("back".equals(key) ? "\u232B" : key, 24, false);
+                b.setMinWidth(ui.dp(84));
+                b.setMinHeight(ui.dp(64));
+                b.setOnClickListener(v -> {
+                    target.setText(PriceKeypad.press(target.getText().toString(), key));
+                    target.setSelection(target.getText().length());
+                    changed();
+                });
+                line.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            pad.addView(line);
+        }
+        Button done = ui.button("Done", 24, true);
+        done.setMinHeight(ui.dp(64));
+        done.setOnClickListener(v -> keypad.dismiss());
+        pad.addView(done, ChargingUi.fillWidth());
+        keypad = new PopupWindow(pad, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        keypad.setOutsideTouchable(true);
+        keypad.showAsDropDown(target);
     }
 
     /** A watcher that keeps number boxes as SettingsForm.priceText and reports user edits only. */
