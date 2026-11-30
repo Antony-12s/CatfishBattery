@@ -26,14 +26,12 @@ final class BatteryDataHub {
         reader.setRangeProbe(SohRecorder.carRange(app));
         logger = new BatteryLogger(app, reader);
         logger.onAlert = soc -> announce(app, soc);
+        logger.setOdometer(BatteryDataHub::odometerKm);
         logger.start();
         soh = new SohRecorder(new java.io.File(app.getFilesDir(), "battery-history"), SohRecorder.carGear(app),
                 SohRecorder::fetchEgyCdn);
         // PERF_ODOMETER from the read-only VHAL stream cache (the stream sends every property once on connect)
-        soh.setOdometer(() -> {
-            Float km = VhalStream.floats().get(0x11600204);
-            return km == null ? Double.NaN : km.doubleValue();
-        });
+        soh.setOdometer(BatteryDataHub::odometerKm);
         VehicleBatteryReader cellsFrom = reader;
         soh.setCellDiff(() -> {
             VehicleBatteryReader.Snapshot s = cellsFrom.read();
@@ -41,6 +39,12 @@ final class BatteryDataHub {
             return max == null || min == null ? Double.NaN : (double) (max - min);
         });
         soh.start();
+    }
+
+    /** PERF_ODOMETER in km from the read-only VHAL stream cache (the stream sends every property once on connect). */
+    static Double odometerKm() {
+        Float km = VhalStream.floats().get(0x11600204);
+        return km == null ? Double.NaN : km.doubleValue();
     }
 
     /** The charge alert: a toast over whatever is on screen, and a notification that stays until read. */

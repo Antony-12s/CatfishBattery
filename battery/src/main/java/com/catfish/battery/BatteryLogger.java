@@ -37,7 +37,7 @@ public final class BatteryLogger {
     static final long ROTATE_BYTES = 4L << 20;
     static final long SESSION_ROTATE_BYTES = 256L << 10;
     static final String LOG_HEADER = "ts,soc,range_km,energy_wh,temp_c,volt_v,current_a,power_kw,cell_max_mv,cell_min_mv,cell_diff_mv,temp_max_c,temp_min_c,lv_v,soc_raw,dcdc_on,dcdc_hi_a,dcdc_lo_a,dc_charge_kw,cabin_w,batt_therm_w,conv_w,isg_v,isg_a,tot_drive,hv_cap_ah";
-    static final String SESSION_HEADER = "start_ts,end_ts,soc_start,soc_end,kwh_in,peak_kw,max_temp_c,samples,kwh_added,type,parked";
+    static final String SESSION_HEADER = "start_ts,end_ts,soc_start,soc_end,kwh_in,peak_kw,max_temp_c,samples,kwh_added,type,parked,odo_start_km,odo_end_km";
     static final String TOTALS_HEADER = "since_ts,used_wh,charged_wh,regen_wh";
     private static final double OPEN_AMPS = -0.5d, CLOSE_AMPS = -0.2d;
     private static final int OPEN_SAMPLES = 3, CLOSE_SAMPLES = 6;
@@ -67,6 +67,9 @@ public final class BatteryLogger {
     /** ts, SOC and pack Wh of the last live sample (NaN when unknown), and its plug. */
     private double[] last;
     private String lastPlug;
+    /** The car's odometer (km, read only) and the last live sample's; NaN when unknown. */
+    private volatile java.util.function.Supplier<Double> odometer = () -> null;
+    private double lastOdo = Double.NaN;
     /** The Battery tab's settings, as BatterySettings.clean() left them. */
     private String settings;
     /** SOC to announce while charging, 0 when off; and who announces it. */
@@ -123,6 +126,12 @@ public final class BatteryLogger {
         if (worker != null) worker.shutdownNow();
         worker = null;
     }
+
+    /** The odometer for charge sessions, read only, in km. */
+    void setOdometer(java.util.function.Supplier<Double> km) { odometer = km; }
+
+    /** The reading in km, or NaN when missing or not a plausible odometer (SohRecorder uses the same limit). */
+    static double plausibleKm(Double km) { return km == null || km.isNaN() || km < 0d || km >= 2000000d ? Double.NaN : km; }
 
     public File logFile() { return new File(dir, "battery-log.csv"); }
     File rotatedFile() { return new File(dir, "battery-log.1.csv"); }
@@ -206,6 +215,7 @@ public final class BatteryLogger {
 
     synchronized void sample(VehicleBatteryReader.Snapshot s, long ts) {
         boolean live = s != null && s.streamConnected;
+        double odo = plausibleKm(odometer.get());
         String plug = live ? plugType(s.dcChargeKw, s.flowJson) : null;
         Double amps = live ? s.battCurrentA : null;
         // the car's own signals: a charger plugged in, and energy going into the pack
@@ -213,18 +223,19 @@ public final class BatteryLogger {
         boolean idle = plug == null && (amps == null || amps >= CLOSE_AMPS);
         boolean parked = false;
         if (live) {
-            parked = parkedCharge(s, ts, plug);
+            parked = parkedCharge(s, ts, plug, odo);
             try { append(logFile(), LOG_HEADER, row(s, ts), ROTATE_BYTES); }
             catch (Throwable t) { Log.w(TAG, "Battery log write failed", t); }
             last = new double[]{ts, unbox(s.soc), unbox(s.energyWh)};
             lastPlug = plug;
+            lastOdo = odo;
         }
         autoReset(ts);
         addPower(ts, live ? s.battPowerKw : null, plug != null);
         if (charging) { chargeRun++; idleRun = 0; }
         else if (idle) { idleRun++; chargeRun = 0; }
-        if (session == null && charging) session = new Session(ts, s.soc, s.energyWh);
-        if (session != null && charging) session.add(s, ts, plug);
+        if (session == null && charging) session = new Session(ts, s.soc, s.energyWh, odo);
+        if (session != null && charging) session.add(s, ts, plug, odo);
         if (session != null && chargeRun >= OPEN_SAMPLES) session.confirmed = true;
         if (session != null && session.confirmed && charging && alertDue(session.socStart, s.soc, alertSoc, session.alerted)) {
             session.alerted = true;
@@ -250,16 +261,17 @@ public final class BatteryLogger {
      * more than at the last sample before it. Only a charger adds energy to a parked car, so it counts even when no
      * plug was seen. Returns whether it opened or stretched a session.
      */
-    private boolean parkedCharge(VehicleBatteryReader.Snapshot s, long ts, String plug) {
+    private boolean parkedCharge(VehicleBatteryReader.Snapshot s, long ts, String plug, double odo) {
         if (last == null || ts - (long) last[0] < PARKED_GAP_MS) return false;
         if (!(addedWh(boxed(last[1]), s.soc, boxed(last[2]), s.energyWh) >= PARKED_MIN_WH)) return false;
-        if (session == null) session = new Session((long) last[0], boxed(last[1]), boxed(last[2]));
+        if (session == null) session = new Session((long) last[0], boxed(last[1]), boxed(last[2]), lastOdo);
         session.confirmed = true;
         session.parked = true;
         if (session.type == null) session.type = plug != null ? plug : lastPlug;
         session.endTs = ts;
         if (s.soc != null) session.socEnd = s.soc;
         if (s.energyWh != null) session.whEnd = s.energyWh;
+        if (!Double.isNaN(odo)) session.odoEnd = odo;
         idleRun = 0;
         return true;
     }
@@ -513,7 +525,7 @@ public final class BatteryLogger {
                             ",\"kwhAdded\":" + num(old ? Double.NaN : parse(f[8])) +
                             ",\"type\":" + ("ac".equals(type) || "dc".equals(type) ? "\"" + type + "\"" : "null") +
                             ",\"parked\":" + (!old && "1".equals(f[10])) +
-                            ",\"charger\":" + chargerJson(picks.get((long) parse(f[0]))) + "}");
+                            ",\"odoStart\":" + num(odoField(f, 11)) + ",\"odoEnd\":" + num(odoField(f, 12)) + ",\"charger\":" + chargerJson(picks.get((long) parse(f[0]))) + "}");
                 }
             } finally { in.close(); }
         } catch (Exception e) { Log.w(TAG, "Charge session read failed", e); }
@@ -540,6 +552,9 @@ public final class BatteryLogger {
         } catch (IOException e) { Log.w(TAG, "Battery log tail read failed", e); }
         return null;
     }
+
+    /** A CSV field as a number, NaN when the row is too short (rows from before the odometer columns). */
+    private static double odoField(String[] f, int i) { return f.length > i ? parse(f[i]) : Double.NaN; }
 
     private static double parse(String s) {
         if (s == null || s.isEmpty()) return Double.NaN;
@@ -619,6 +634,8 @@ public final class BatteryLogger {
         final Double socStart, whStart;
         long endTs, prevTs;
         Double socEnd, whEnd, prevPower, kwNow;
+        /** The odometer (km) at the start and at the latest sample of the charge; NaN when unknown. */
+        double odoStart = Double.NaN, odoEnd = Double.NaN;
         double kwhIn, peakKw = Double.NaN, maxTempC = Double.NaN;
         int samples;
         boolean confirmed, parked;
@@ -631,9 +648,16 @@ public final class BatteryLogger {
             this.startTs = startTs; this.socStart = soc; this.socEnd = soc; this.whStart = wh; this.whEnd = wh; this.endTs = startTs;
         }
 
-        void add(VehicleBatteryReader.Snapshot s, long ts, String plug) {
+        Session(long startTs, Double soc, Double wh, double odo) {
+            this(startTs, soc, wh);
+            odoStart = odo;
+            odoEnd = odo;
+        }
+
+        void add(VehicleBatteryReader.Snapshot s, long ts, String plug, double odo) {
             samples++;
             endTs = ts;
+            if (!Double.isNaN(odo)) odoEnd = odo;
             if (s.soc != null) socEnd = s.soc;
             if (s.energyWh != null) whEnd = s.energyWh;
             if (type == null || "dc".equals(plug)) type = plug;
@@ -653,7 +677,7 @@ public final class BatteryLogger {
 
         String csv() {
             return startTs + "," + endTs + "," + field(socStart) + "," + field(socEnd) + "," + field(kwhIn) + "," + field(peakKw) + "," + field(maxTempC) + "," + samples +
-                    "," + field(kwhAdded()) + "," + (type == null ? "" : type) + "," + (parked ? 1 : 0);
+                    "," + field(kwhAdded()) + "," + (type == null ? "" : type) + "," + (parked ? 1 : 0) + "," + field(odoStart) + "," + field(odoEnd);
         }
 
         /** The row plus both pack energies and the alert, which restore() needs to carry the session on. */
@@ -667,17 +691,22 @@ public final class BatteryLogger {
                 String[] f;
                 try { f = String.valueOf(in.readLine()).split(",", -1); } finally { in.close(); }
                 if (f.length < 13 || Double.isNaN(parse(f[0]))) return null;
-                Session s = new Session((long) parse(f[0]), boxed(parse(f[2])), boxed(parse(f[11])));
+                // a state from before 1.6.7 has no odometer columns: 11 fields, then the two pack Wh and the alert
+                boolean withOdo = f.length >= 16;
+                int wh = withOdo ? 13 : 11;
+                Session s = new Session((long) parse(f[0]), boxed(parse(f[2])), boxed(parse(f[wh])));
+                s.odoStart = withOdo ? parse(f[11]) : Double.NaN;
+                s.odoEnd = withOdo ? parse(f[12]) : Double.NaN;
                 s.endTs = (long) parse(f[1]);
                 s.socEnd = boxed(parse(f[3]));
-                s.whEnd = boxed(parse(f[12]));
+                s.whEnd = boxed(parse(f[wh + 1]));
                 s.kwhIn = Double.isNaN(parse(f[4])) ? 0d : parse(f[4]);
                 s.peakKw = parse(f[5]);
                 s.maxTempC = parse(f[6]);
                 s.samples = (int) parse(f[7]);
                 s.type = "ac".equals(f[9]) || "dc".equals(f[9]) ? f[9] : null;
                 s.parked = "1".equals(f[10]);
-                s.alerted = f.length > 13 && "1".equals(f[13].trim());
+                s.alerted = f.length > wh + 2 && "1".equals(f[wh + 2].trim());
                 s.confirmed = true;
                 return s;
             } catch (Exception e) {
@@ -692,6 +721,7 @@ public final class BatteryLogger {
                     ",\"maxTempC\":" + num(maxTempC) + ",\"samples\":" + samples + ",\"kwNow\":" + num(unbox(kwNow)) +
                     ",\"etaTo80Min\":" + num(eta80) + ",\"etaTo100Min\":" + num(eta100) +
                     ",\"kwhAdded\":" + num(kwhAdded()) + ",\"type\":" + (type == null ? "null" : "\"" + type + "\"") + ",\"parked\":" + parked +
+                    ",\"odoStart\":" + num(odoStart) + ",\"odoEnd\":" + num(odoEnd) +
                     ",\"charger\":" + chargerJson(charger) + "}";
         }
     }
