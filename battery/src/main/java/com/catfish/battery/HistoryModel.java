@@ -119,10 +119,10 @@ final class HistoryModel {
     static final class Row {
         final long start;
         final boolean live, ac, dc, chargerDefault;
-        final String tag, when, sub, soc, kwh, peak, charger, cost;
+        final String tag, when, sub, soc, kwh, peak, charger, cost, trip, tripPerKm;
         final double trackFrom, trackTo;
         Row(long start, boolean live, String type, String when, String sub, String soc, double trackFrom, double trackTo,
-            String kwh, String peak, String charger, boolean chargerDefault, String cost) {
+            String kwh, String peak, String charger, boolean chargerDefault, String cost, String trip, String tripPerKm) {
             this.start = start;
             this.live = live;
             this.ac = "ac".equals(type);
@@ -138,6 +138,8 @@ final class HistoryModel {
             this.charger = charger;
             this.chargerDefault = chargerDefault;
             this.cost = cost;
+            this.trip = trip;
+            this.tripPerKm = tripPerKm;
         }
     }
 
@@ -148,11 +150,13 @@ final class HistoryModel {
         double a = a0 == null ? 0 : a0, z = z0 == null ? a : z0;
         JSONObject ch = cost.chargerOf(s);
         String pick = ChargingCost.str(s, "charger");
+        Double tripKm = ChargingCost.num(s, "tripKm"), whPerKm = ChargingCost.num(s, "whPerKm");
         return new Row(s.optLong("start"), isLive, ChargingCost.str(s, "type"), when(s), sub(s, isLive),
                 ChargingModel.fixed(a0, 0, "") + " → " + ChargingModel.fixed(z0, 0, " %"), Math.min(a, z), Math.max(a, z),
                 "+" + kwhText(ChargingCost.kwhOf(s)), peak == null ? "" : UiFormat.fixed(peak, 0, " kW peak"),
                 ch == null ? null : ch.optString("name"), pick == null || pick.isEmpty(),
-                cost.money(cost.chargeCost(s, ChargingCost.kwhOf(s))));
+                cost.money(cost.chargeCost(s, ChargingCost.kwhOf(s))),
+                ChargingModel.fixed(tripKm, 0, " km"), ChargingModel.fixed(whPerKm, 0, " Wh/km"));
     }
 
     private String when(JSONObject s) { return ChargingModel.when(s.optLong("start"), false, tz); }

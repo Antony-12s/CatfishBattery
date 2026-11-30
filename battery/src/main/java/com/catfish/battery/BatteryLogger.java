@@ -37,7 +37,7 @@ public final class BatteryLogger {
     static final long ROTATE_BYTES = 4L << 20;
     static final long SESSION_ROTATE_BYTES = 256L << 10;
     static final String LOG_HEADER = "ts,soc,range_km,energy_wh,temp_c,volt_v,current_a,power_kw,cell_max_mv,cell_min_mv,cell_diff_mv,temp_max_c,temp_min_c,lv_v,soc_raw,dcdc_on,dcdc_hi_a,dcdc_lo_a,dc_charge_kw,cabin_w,batt_therm_w,conv_w,isg_v,isg_a,tot_drive,hv_cap_ah";
-    static final String SESSION_HEADER = "start_ts,end_ts,soc_start,soc_end,kwh_in,peak_kw,max_temp_c,samples,kwh_added,type,parked,odo_start_km,odo_end_km";
+    static final String SESSION_HEADER = "start_ts,end_ts,soc_start,soc_end,kwh_in,peak_kw,max_temp_c,samples,kwh_added,type,parked,odo_start_km,odo_end_km,wh_start,wh_end";
     static final String TOTALS_HEADER = "since_ts,used_wh,charged_wh,regen_wh";
     private static final double OPEN_AMPS = -0.5d, CLOSE_AMPS = -0.2d;
     private static final int OPEN_SAMPLES = 3, CLOSE_SAMPLES = 6;
@@ -48,6 +48,8 @@ public final class BatteryLogger {
     private static final double REGEN_AMPS = -1d;
     /** Least a parked charge must add: the SOC of a pack at rest drifts by about a percent. */
     static final double PARKED_MIN_WH = 1000d;
+    /** A trip shorter than this gives no consumption: the odometer is too coarse over so little road. */
+    static final double MIN_TRIP_KM = 1d;
     /**
      * A gap in the log this long is the head unit asleep (the shortest seen on the car was 2 minutes). A shorter one,
      * such as an app update or a crash mid-charge, only carries the open session on, from charge-open.csv.
@@ -507,6 +509,7 @@ public final class BatteryLogger {
     private List<String> readSessions(java.util.Map<Long, String> picks) {
         List<String> out = new ArrayList<>();
         if (!sessionFile().isFile()) return out;
+        double prevOdo = Double.NaN, prevWh = Double.NaN;
         try {
             BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(sessionFile()), StandardCharsets.UTF_8));
             try {
@@ -518,6 +521,11 @@ public final class BatteryLogger {
                     boolean old = f.length < 11;
                     if (old && !(parse(f[4]) >= 1d)) continue;
                     String type = old ? "" : f[9];
+                    // the trip since the previous charge: its distance, and the pack energy it used (energy at the end of one charge less the start of the next)
+                    double odoStart = odoField(f, 11), tripKm = odoStart - prevOdo, tripWh = prevWh - odoField(f, 13);
+                    boolean trip = tripKm >= MIN_TRIP_KM && tripWh > 0d;
+                    prevOdo = odoField(f, 12);
+                    prevWh = odoField(f, 14);
                     out.add("{\"start\":" + (long) parse(f[0]) + ",\"end\":" + (long) parse(f[1]) +
                             ",\"socStart\":" + num(parse(f[2])) + ",\"socEnd\":" + num(parse(f[3])) +
                             ",\"kwhIn\":" + num(parse(f[4])) + ",\"peakKw\":" + num(parse(f[5])) +
@@ -525,7 +533,9 @@ public final class BatteryLogger {
                             ",\"kwhAdded\":" + num(old ? Double.NaN : parse(f[8])) +
                             ",\"type\":" + ("ac".equals(type) || "dc".equals(type) ? "\"" + type + "\"" : "null") +
                             ",\"parked\":" + (!old && "1".equals(f[10])) +
-                            ",\"odoStart\":" + num(odoField(f, 11)) + ",\"odoEnd\":" + num(odoField(f, 12)) + ",\"charger\":" + chargerJson(picks.get((long) parse(f[0]))) + "}");
+                            ",\"odoStart\":" + num(odoStart) + ",\"odoEnd\":" + num(odoField(f, 12)) +
+                            ",\"tripKm\":" + num(trip ? tripKm : Double.NaN) + ",\"tripWh\":" + num(trip ? tripWh : Double.NaN) +
+                            ",\"whPerKm\":" + num(trip ? tripWh / tripKm : Double.NaN) + ",\"charger\":" + chargerJson(picks.get((long) parse(f[0]))) + "}");
                 }
             } finally { in.close(); }
         } catch (Exception e) { Log.w(TAG, "Charge session read failed", e); }
@@ -677,11 +687,11 @@ public final class BatteryLogger {
 
         String csv() {
             return startTs + "," + endTs + "," + field(socStart) + "," + field(socEnd) + "," + field(kwhIn) + "," + field(peakKw) + "," + field(maxTempC) + "," + samples +
-                    "," + field(kwhAdded()) + "," + (type == null ? "" : type) + "," + (parked ? 1 : 0) + "," + field(odoStart) + "," + field(odoEnd);
+                    "," + field(kwhAdded()) + "," + (type == null ? "" : type) + "," + (parked ? 1 : 0) + "," + field(odoStart) + "," + field(odoEnd) + "," + field(whStart) + "," + field(whEnd);
         }
 
         /** The row plus both pack energies and the alert, which restore() needs to carry the session on. */
-        String state() { return csv() + "," + field(whStart) + "," + field(whEnd) + "," + (alerted ? 1 : 0) + "\n"; }
+        String state() { return csv() + "," + (alerted ? 1 : 0) + "\n"; }
 
         /** The session a killed process left open, or null. */
         static Session restore(File file) {

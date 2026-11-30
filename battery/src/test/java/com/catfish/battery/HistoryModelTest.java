@@ -100,6 +100,20 @@ public class HistoryModelTest {
     }
 
     @Test
+    public void rowsShowTheTripSinceTheLastChargeOrADash() throws Exception {
+        String tripped = "{\"start\":" + WED + ",\"end\":" + (WED + 3900000L) + ",\"socStart\":40,\"socEnd\":80,\"kwhIn\":19,"
+                + "\"kwhAdded\":20,\"peakKw\":7.1,\"type\":\"ac\",\"parked\":false,\"charger\":null,\"tripKm\":190,\"whPerKm\":147.368}";
+        HistoryModel m = new HistoryModel(new JSONObject("{\"sessions\":[" + row(WED - DAY, "ac", "null", false) + ","
+                + tripped + "],\"live\":null}"), ChargingCostTest.cost(), WED, ChargingCostTest.BKK);
+        HistoryModel.Row newest = m.months().get(0).rows.get(0);
+        assertEquals("190 km", newest.trip);
+        assertEquals("147 Wh/km", newest.tripPerKm);
+        HistoryModel.Row older = m.months().get(0).rows.get(1);
+        assertEquals("--", older.trip);
+        assertEquals("--", older.tripPerKm);
+    }
+
+    @Test
     public void liveChargeLeadsTheList() throws Exception {
         HistoryModel m = model("{\"start\":" + WED + ",\"end\":" + (WED + 600000) + ",\"socStart\":50,\"socEnd\":55,"
                 + "\"kwhIn\":1,\"kwhAdded\":null,\"peakKw\":6.6,\"type\":\"ac\",\"parked\":false,\"charger\":null}");

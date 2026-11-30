@@ -186,7 +186,7 @@ public class BatteryLoggerTest {
         for (int i = 0; i < 6; i++) log.sample(snap(53d, 29450d, 2d, 0d, 0d, UNPLUGGED), t += 10000L);
         String json = log.sessionsJson();
         assertTrue(json, json.contains("{\"start\":1050000,\"end\":1080000,\"socStart\":50.000,\"socEnd\":53.000"));
-        assertTrue(json, json.contains("\"kwhAdded\":1.650,\"type\":\"dc\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"charger\":null}"));
+        assertTrue(json, json.contains("\"kwhAdded\":1.650,\"type\":\"dc\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
     }
 
     @Test
@@ -197,7 +197,7 @@ public class BatteryLoggerTest {
         for (int i = 0; i < 6; i++) log.sample(snap(96d, 52980d, 2d, 0d, 0d, UNPLUGGED), 65000000L + i * 10000L);
         String json = log.sessionsJson();
         assertTrue(json, json.contains("{\"start\":1000000,\"end\":65000000,\"socStart\":40.000,\"socEnd\":96.000"));
-        assertTrue(json, json.contains("\"kwhAdded\":30.380,\"type\":null,\"parked\":true,\"odoStart\":null,\"odoEnd\":null,\"charger\":null}"));
+        assertTrue(json, json.contains("\"kwhAdded\":30.380,\"type\":null,\"parked\":true,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
     }
 
     @Test
@@ -222,7 +222,7 @@ public class BatteryLoggerTest {
         for (int i = 1; i <= 6; i++) after.sample(snap(78d, 43420d, 2d, 0d, 0d, UNPLUGGED), 48000000L + i * 10000L);
         String json = after.sessionsJson();
         assertTrue(json, json.contains("{\"start\":1000000,\"end\":48000000,\"socStart\":29.000,\"socEnd\":78.000"));
-        assertTrue(json, json.contains("\"kwhAdded\":27.180,\"type\":\"ac\",\"parked\":true,\"odoStart\":null,\"odoEnd\":null,\"charger\":null}"));
+        assertTrue(json, json.contains("\"kwhAdded\":27.180,\"type\":\"ac\",\"parked\":true,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
     }
 
     @Test
@@ -239,7 +239,7 @@ public class BatteryLoggerTest {
         for (int i = 0; i < 6; i++) after.sample(snap(42d, 23120d, 2d, 0d, 0d, UNPLUGGED), t += 10000L);
         String json = after.sessionsJson();
         assertTrue(json, json.contains("{\"start\":1010000,\"end\":1148000,\"socStart\":23.000,\"socEnd\":42.000"));
-        assertTrue(json, json.contains("\"kwhAdded\":10.200,\"type\":\"dc\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"charger\":null}"));
+        assertTrue(json, json.contains("\"kwhAdded\":10.200,\"type\":\"dc\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
         assertFalse(new File(dir, "charge-open.csv").exists());
     }
 
@@ -264,8 +264,8 @@ public class BatteryLoggerTest {
         log.setCharger(7000L, "home");
         log.setCharger(7000L, "");
         String json = log.sessionsJson();
-        assertTrue(json, json.contains("\"start\":5000,") && json.contains("\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"charger\":\"c1\"}"));
-        assertTrue(json, json.contains("\"type\":\"ac\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"charger\":null}"));
+        assertTrue(json, json.contains("\"start\":5000,") && json.contains("\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":\"c1\"}"));
+        assertTrue(json, json.contains("\"type\":\"ac\",\"parked\":false,\"odoStart\":null,\"odoEnd\":null,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
         try {
             log.setCharger(5000L, "c1\",\"x");
             assertTrue("a charger id outside [a-z0-9] must be refused", false);
@@ -334,7 +334,7 @@ public class BatteryLoggerTest {
         log.sample(snap(40d, 22600d, 2d, 0d, 0d, UNPLUGGED), 1000000L);
         for (int i = 0; i < 6; i++) log.sample(snap(96d, 52980d, 2d, 0d, 0d, UNPLUGGED), 65000000L + i * 10000L);
         String json = log.sessionsJson();
-        assertTrue(json, json.contains("\"parked\":true,\"odoStart\":9000.000,\"odoEnd\":9000.000,\"charger\":null}"));
+        assertTrue(json, json.contains("\"parked\":true,\"odoStart\":9000.000,\"odoEnd\":9000.000,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null,\"charger\":null}"));
     }
 
     @Test
@@ -371,6 +371,44 @@ public class BatteryLoggerTest {
         String json = new BatteryLogger(dir, null).sessionsJson();
         assertTrue(json, json.contains("\"start\":5000,") && json.contains("\"odoStart\":null,\"odoEnd\":null"));
         assertTrue(json, json.contains("\"start\":7000,") && json.contains("\"odoStart\":11000.000,\"odoEnd\":11011.500"));
+    }
+
+    @Test
+    public void aFinishedChargeWritesItsPackEnergyAndOdometerColumns() throws Exception {
+        File dir = tmp.getRoot();
+        BatteryLogger log = new BatteryLogger(dir, null);
+        log.setOdometer(() -> 1010d);
+        long t = 1000000L;
+        for (int i = 0; i < 4; i++) log.sample(snap(50d + i, 27800d + i * 550d, -150d, 0d, 60d, DC), t += 10000L);
+        for (int i = 0; i < 8; i++) log.sample(snap(53d, 29450d, 0d, 0d, 0d, DC), t += 10000L);
+        for (int i = 0; i < 6; i++) log.sample(snap(53d, 29450d, 2d, 0d, 0d, UNPLUGGED), t += 10000L);
+        String[] row = new String(Files.readAllBytes(new File(dir, "charge-sessions.csv").toPath()), StandardCharsets.UTF_8)
+                .trim().split("\n")[1].split(",", -1);
+        assertEquals(15, row.length);
+        assertEquals("1010.000", row[11]);
+        assertEquals("1010.000", row[12]);
+        assertEquals("27800.000", row[13]);
+        assertEquals("29450.000", row[14]);
+    }
+
+    @Test
+    public void theTripBetweenChargesIsTheDistanceAndThePackEnergyUsed() throws Exception {
+        File dir = tmp.getRoot();
+        // start,end,soc0,soc1,kwhIn,peak,maxT,samples,kwhAdded,type,parked,odoStart,odoEnd,whStart,whEnd
+        Files.write(new File(dir, "charge-sessions.csv").toPath(), (BatteryLogger.SESSION_HEADER + "\n"
+                + "1000,2000,40.000,80.000,22.000,80.000,30.000,60,22.000,dc,0,1000.000,1010.000,5000.000,30000.000\n"
+                + "3000,4000,30.000,80.000,28.000,50.000,30.000,60,27.000,ac,0,1200.000,1205.000,2000.000,29000.000\n"
+                + "5000,6000,50.000,60.000,5.500,7.000,30.000,60,5.500,ac,0,1300.000,1302.000,17000.000,18000.000\n"
+                + "7000,8000,60.000,70.000,5.000,7.000,30.000,60,5.000,ac,0,1302.400,1302.900,18000.000,19000.000\n")
+                .getBytes(StandardCharsets.UTF_8));
+        String json = new BatteryLogger(dir, null).sessionsJson();
+        // 190 km and 28 kWh since the first charge: 147.368 Wh/km
+        assertTrue(json, json.contains("\"start\":3000,") && json.contains("\"tripKm\":190.000,\"tripWh\":28000.000,\"whPerKm\":147.368"));
+        // 95 km and 12 kWh since the second: 126.316 Wh/km
+        assertTrue(json, json.contains("\"start\":5000,") && json.contains("\"tripKm\":95.000,\"tripWh\":12000.000,\"whPerKm\":126.316"));
+        // the first charge has no trip before it; under 1 km is too short to give a figure
+        assertTrue(json, json.contains("\"odoEnd\":1010.000,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null"));
+        assertTrue(json, json.contains("\"odoStart\":1302.400,\"odoEnd\":1302.900,\"tripKm\":null,\"tripWh\":null,\"whPerKm\":null"));
     }
 
     @Test

@@ -241,7 +241,7 @@ final class HistoryPage extends FrameLayout {
         return box;
     }
 
-    /** One charge: tag | when | SOC with track | kWh | peak | charger chip | cost (WebView .hrow columns). */
+    /** One charge: tag | when | SOC with track | kWh | peak | trip | charger chip | cost (WebView .hrow columns). */
     private View row(HistoryModel.Row r) {
         LinearLayout row = ui.row();
         row.setMinimumHeight(ui.dp(100));
@@ -279,6 +279,16 @@ final class HistoryPage extends FrameLayout {
         TextView peak = ui.oneLine(ui.text(22, ui.muted, 500));
         ChargingUi.set(peak, r.peak);
         row.addView(peak, cell(0.8f, gap));
+
+        // the trip since the previous charge: its distance and the pack energy per km (-- when unknown)
+        LinearLayout trip = ui.column();
+        TextView km = ui.oneLine(ui.text(22, ui.text, 700)), perKm = ui.oneLine(ui.text(20, ui.muted, 500));
+        ChargingUi.set(km, r.trip);
+        ChargingUi.set(perKm, r.tripPerKm);
+        perKm.setPadding(0, ui.dp(4), 0, 0);
+        trip.addView(km);
+        trip.addView(perKm);
+        row.addView(trip, cell(0.9f, gap));
 
         LinearLayout chipCell = ui.row();
         if (r.charger != null) {

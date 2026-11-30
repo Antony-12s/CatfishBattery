@@ -116,7 +116,7 @@ Do not resolve signer mismatches by uninstalling or clearing data.
 - Design-review fixes: one card title style (bold 18 + state pill), Loads card always titled "Loads", Regen is green
   only when real regen was recorded, header counters read "n/118 cells" and "n/12 sensors".
 - Swipe card values: RANGE_REMAINING (rangeKm), HvBattEgyAvlDcha1 (energyWh), V × I pack power, highest cell with its
-  number, hottest/coolest sensor. Missing readings show "--". No trip Wh/km yet: the app does not compute it.
+  number, hottest/coolest sensor. Missing readings show "--". No trip Wh/km on this card: it is on the History charge rows (distance and Wh/km since the previous charge).
 
 ## Range, highest cell and Health trend source (2026-11-19)
 - Range: RANGE_REMAINING through CarPropertyManager (reflection, read only) every 20 s; adds the runtime permission
