@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Catfish Battery</string>
     <string name="vehicle_name">GEELY EX5</string>
+    <string name="battery_tab_summary">Summary</string>
     <string name="battery_tab_status">Status</string>
     <string name="battery_tab_charging">Charging</string>
     <string name="battery_tab_history">History</string>

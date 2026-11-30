@@ -48,6 +48,7 @@
             android:background="@drawable/tab_rail"
             android:padding="8dp"
             android:orientation="horizontal">
+            <Button android:id="@+id/battery_tab_summary" style="@style/Tab" android:text="@string/battery_tab_summary" />
             <Button android:id="@+id/battery_tab_status" style="@style/Tab" android:text="@string/battery_tab_status" />
             <Button android:id="@+id/battery_tab_charging" style="@style/Tab" android:text="@string/battery_tab_charging" />
             <Button android:id="@+id/battery_tab_history" style="@style/Tab" android:text="@string/battery_tab_history" />

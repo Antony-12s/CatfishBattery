@@ -120,9 +120,14 @@ final class HistoryModel {
         final long start;
         final boolean live, ac, dc, chargerDefault;
         final String tag, when, sub, soc, kwh, peak, charger, cost, trip, tripPerKm;
+        /** The trip since the previous charge as numbers, NaN when unknown (the Summary tab reads these). */
+        final double tripKm, whPerKm;
         final double trackFrom, trackTo;
         Row(long start, boolean live, String type, String when, String sub, String soc, double trackFrom, double trackTo,
-            String kwh, String peak, String charger, boolean chargerDefault, String cost, String trip, String tripPerKm) {
+            String kwh, String peak, String charger, boolean chargerDefault, String cost, String trip, String tripPerKm,
+            double tripKm, double whPerKm) {
+            this.tripKm = tripKm;
+            this.whPerKm = whPerKm;
             this.start = start;
             this.live = live;
             this.ac = "ac".equals(type);
@@ -151,12 +156,26 @@ final class HistoryModel {
         JSONObject ch = cost.chargerOf(s);
         String pick = ChargingCost.str(s, "charger");
         Double tripKm = ChargingCost.num(s, "tripKm"), whPerKm = ChargingCost.num(s, "whPerKm");
+        double tripKmValue = tripKm == null ? Double.NaN : tripKm, whPerKmValue = whPerKm == null ? Double.NaN : whPerKm;
         return new Row(s.optLong("start"), isLive, ChargingCost.str(s, "type"), when(s), sub(s, isLive),
                 ChargingModel.fixed(a0, 0, "") + " → " + ChargingModel.fixed(z0, 0, " %"), Math.min(a, z), Math.max(a, z),
                 "+" + kwhText(ChargingCost.kwhOf(s)), peak == null ? "" : UiFormat.fixed(peak, 0, " kW peak"),
                 ch == null ? null : ch.optString("name"), pick == null || pick.isEmpty(),
                 cost.money(cost.chargeCost(s, ChargingCost.kwhOf(s))),
-                ChargingModel.fixed(tripKm, 0, " km"), ChargingModel.fixed(whPerKm, 0, " Wh/km"));
+                ChargingModel.fixed(tripKm, 0, " km"), ChargingModel.fixed(whPerKm, 0, " Wh/km"),
+                tripKmValue, whPerKmValue);
+    }
+
+    /** The newest finished charge, or null when there is none. */
+    Row newest() {
+        List<Month> months = months();
+        return months.isEmpty() || months.get(0).rows.isEmpty() ? null : months.get(0).rows.get(0);
+    }
+
+    /** The newest charge that has a trip figure (distance and Wh/km since the charge before it), or null. */
+    Row latestTrip() {
+        for (Month m : months()) for (Row r : m.rows) if (!Double.isNaN(r.tripKm) && !Double.isNaN(r.whPerKm)) return r;
+        return null;
     }
 
     private String when(JSONObject s) { return ChargingModel.when(s.optLong("start"), false, tz); }

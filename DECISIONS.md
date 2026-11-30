@@ -190,3 +190,8 @@ Do not resolve signer mismatches by uninstalling or clearing data.
   APVP names, including the PA_HvBattCellTinfo_Res struct, so name resolution covers it; most built-in ids are 1-2 off
   there. Trimmed table: battery/src/test/resources/apvp/signal_config_263924_p145_trimmed.json. Its pack layout (cell
   and sensor counts) is not in the firmware and stays unknown until a live car is read. No EX2 firmware has been seen.
+
+## Summary tab (2026-11-30)
+- Summary is the first tab and the page the app opens on. Status stays as it was (3D schematic is not replaced).
+- Six tiles from existing reads only: SOC and range, BECM SOH, cell spread (mV), this month (charges, kWh, cost), latest trip (Wh/km), last charge. Missing readings show "--".
+- Read only, refreshed every 30 s while shown.
