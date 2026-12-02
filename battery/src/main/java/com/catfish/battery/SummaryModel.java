@@ -25,23 +25,43 @@ final class SummaryModel {
 
     private final JSONObject status;
     private final HistoryModel history;
+    private final long now;
 
-    SummaryModel(JSONObject status, HistoryModel history) {
+    /** {@code now} decides whether the live readings are fresh; a stale or offline stream shows "--", not an old number. */
+    SummaryModel(JSONObject status, HistoryModel history, long now) {
         this.status = status;
         this.history = history;
+        this.now = now;
+    }
+
+    private boolean live() {
+        if (status == null || !status.optBoolean("streamConnected", false)) return false;
+        long updated = status.optLong("lastUpdatedMs", 0);
+        return updated > 0 && now - updated < StatusFreshness.STALE_MS;
+    }
+
+    private Double reading(String key, double lo, double hi) {
+        Double v = live() ? ChargingCost.num(status, key) : null;
+        return v == null || v < lo || v > hi ? null : v;
     }
 
     List<Tile> tiles() {
         List<Tile> t = new ArrayList<>();
-        Double soc = ChargingCost.num(status, "soc"), range = ChargingCost.num(status, "rangeKm");
+        Double soc = reading("soc", 0, 100), range = reading("rangeKm", 0, 1500);
         t.add(new Tile("State of charge", ChargingModel.fixed(soc, 0, ""), unit(soc, " %"),
                 range == null ? "" : ChargingModel.fixed(range, 0, " km range")));
 
         JSONObject soh = status == null ? null : status.optJSONObject("soh");
         Double pct = soh == null ? null : ChargingCost.num(soh, "pct");
-        t.add(new Tile("Health (SOH)", ChargingModel.fixed(pct, 1, ""), unit(pct, " %"), "BECM state of health"));
+        if (pct != null && (pct <= 0 || pct > 100)) pct = null;
+        String source = soh == null ? null : soh.optString("source", null);
+        boolean becm = SohRecorder.BECM.equals(source);
+        String sohText = pct == null ? UiFormat.MISSING : SchematicReadings.soh(pct, source);
+        if (sohText.endsWith(" %")) sohText = sohText.substring(0, sohText.length() - 2);
+        t.add(new Tile("Health (SOH)", sohText, unit(pct, " %"),
+                pct == null ? "" : becm ? "BECM state of health" : "estimate from pack energy"));
 
-        Double max = ChargingCost.num(status, "cellMaxV"), min = ChargingCost.num(status, "cellMinV");
+        Double max = reading("cellMaxV", 2, 5), min = reading("cellMinV", 2, 5);
         Double spread = max == null || min == null ? null : (max - min) * MV_PER_V;
         t.add(new Tile("Cell spread", ChargingModel.fixed(spread, 0, ""), unit(spread, " mV"),
                 max == null ? "" : "highest cell " + ChargingModel.fixed(max, 3, " V")));

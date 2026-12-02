@@ -8,6 +8,8 @@ import org.junit.Test;
 
 public class SummaryModelTest {
     static final long WED = HistoryModelTest.WED, DAY = HistoryModelTest.DAY;
+    static final long NOW = WED + 10 * DAY;
+    static final String FRESH = "\"streamConnected\":true,\"lastUpdatedMs\":" + (NOW - 1000) + ",";
 
     static HistoryModel history(String sessions) throws Exception {
         return new HistoryModel(new JSONObject("{\"sessions\":[" + sessions + "],\"live\":null}"),
@@ -28,9 +30,9 @@ public class SummaryModelTest {
 
     @Test
     public void tilesShowTheStatusReadingsAndTheSummaryOfCharges() throws Exception {
-        JSONObject status = new JSONObject("{\"soc\":80.9,\"rangeKm\":310.4,\"soh\":{\"pct\":92.5},"
+        JSONObject status = new JSONObject("{" + FRESH + "\"soc\":80.9,\"rangeKm\":310.4,\"soh\":{\"pct\":92.5,\"source\":\"canspi\"},"
                 + "\"cellMaxV\":4.123,\"cellMinV\":4.101}");
-        SummaryModel model = new SummaryModel(status, history(OLDER + "," + NEWER));
+        SummaryModel model = new SummaryModel(status, history(OLDER + "," + NEWER), NOW);
         assertEquals(6, model.tiles().size());
         SummaryModel.Tile soc = tile(model, "State of charge");
         assertEquals("81", soc.value);
@@ -38,6 +40,7 @@ public class SummaryModelTest {
         assertEquals("310 km range", soc.sub);
         SummaryModel.Tile soh = tile(model, "Health (SOH)");
         assertEquals("92.5", soh.value);
+        assertEquals("estimate from pack energy", soh.sub);
         SummaryModel.Tile spread = tile(model, "Cell spread");
         assertEquals("22", spread.value);
         assertEquals(" mV", spread.unit);
@@ -45,8 +48,38 @@ public class SummaryModelTest {
     }
 
     @Test
+    public void becmHealthKeepsTwoDecimalsAndSaysBecm() throws Exception {
+        JSONObject status = new JSONObject("{\"soh\":{\"pct\":96.44,\"source\":\"becm\"}}");
+        SummaryModel.Tile soh = tile(new SummaryModel(status, history(""), NOW), "Health (SOH)");
+        assertEquals("96.44", soh.value);
+        assertEquals(" %", soh.unit);
+        assertEquals("BECM state of health", soh.sub);
+    }
+
+    @Test
+    public void staleOrOfflineStreamShowsNoLiveNumbers() throws Exception {
+        String readings = "\"soc\":80,\"rangeKm\":300,\"cellMaxV\":4.1,\"cellMinV\":4.0}";
+        JSONObject stale = new JSONObject("{\"streamConnected\":true,\"lastUpdatedMs\":" + (NOW - 7000) + "," + readings);
+        JSONObject offline = new JSONObject("{\"streamConnected\":false,\"lastUpdatedMs\":" + (NOW - 100) + "," + readings);
+        for (JSONObject status : new JSONObject[] {stale, offline}) {
+            SummaryModel model = new SummaryModel(status, history(""), NOW);
+            assertEquals("--", tile(model, "State of charge").value);
+            assertEquals("", tile(model, "State of charge").sub);
+            assertEquals("--", tile(model, "Cell spread").value);
+        }
+    }
+
+    @Test
+    public void outOfRangeReadingsAreNotShown() throws Exception {
+        JSONObject status = new JSONObject("{" + FRESH + "\"soc\":250,\"rangeKm\":9000,\"soh\":{\"pct\":0}}");
+        SummaryModel model = new SummaryModel(status, history(""), NOW);
+        assertEquals("--", tile(model, "State of charge").value);
+        assertEquals("--", tile(model, "Health (SOH)").value);
+    }
+
+    @Test
     public void latestTripComesFromTheNewestChargeThatHasOne() throws Exception {
-        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(OLDER + "," + NEWER));
+        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(OLDER + "," + NEWER), NOW);
         SummaryModel.Tile trip = tile(model, "Latest trip");
         assertEquals("126", trip.value);
         assertEquals(" Wh/km", trip.unit);
@@ -57,7 +90,7 @@ public class SummaryModelTest {
 
     @Test
     public void missingReadingsShowADashAndNoGuess() throws Exception {
-        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(""));
+        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(""), NOW);
         assertEquals("--", tile(model, "State of charge").value);
         assertEquals("", tile(model, "State of charge").unit);
         assertEquals("--", tile(model, "Health (SOH)").value);
@@ -70,7 +103,7 @@ public class SummaryModelTest {
 
     @Test
     public void aNullStatusIsTheSameAsNoReadings() throws Exception {
-        SummaryModel model = new SummaryModel(null, history(NEWER));
+        SummaryModel model = new SummaryModel(null, history(NEWER), NOW);
         assertNotNull(model.tiles());
         assertEquals("--", tile(model, "State of charge").value);
         assertEquals("--", tile(model, "Cell spread").value);

@@ -53,9 +53,35 @@ to the requested ID.
 Publish the exact 1.2 APK installed and verified on the car as the v1.2
 release asset, with its SHA-256 checksum. A fresh rebuild is not assumed
 byte-identical until checked. Signing keys and APK files are not tracked.
-The shipped signer is the developer's existing Android Debug certificate;
-a different machine's default debug key cannot update that installation.
-Do not resolve signer mismatches by uninstalling or clearing data.
+Releases through 1.6.6 use the original build machine's Android Debug
+certificate; a different machine's default debug key cannot update them.
+Do not uninstall or clear data without the owner's explicit informed approval.
+
+### Owner-approved signing-key transition in 1.6.7
+
+- The original signing key was lost. Keep the package ID `com.catfish.battery`
+  and use the current machine's existing key for 1.6.7 and subsequent releases;
+  do not generate a third key. The existing `signingConfigs.debug` setup uses
+  this key on this machine. Every release must verify the full certificate
+  fingerprint, not assume any file named `debug.keystore` is interchangeable.
+- Original certificate SHA-256 (through 1.6.6):
+  `77ed0ffb4263c5a7ac30002cc79825c03068fc390eee0e446daf53ca2df37e46`.
+- Approved replacement certificate SHA-256 (from 1.6.7):
+  `3c837f0c3452cde616827328bd33fe8e4452ba6db47b6f21e100f92d0e3aaa2c`.
+- This is a one-time, explicitly disclosed exception to data-preserving
+  upgrades, not permission for the updater to uninstall automatically. Users
+  migrating from the old key must choose to uninstall and reinstall. This
+  deletes all Catfish Battery data: charging history, energy/cost totals,
+  battery-health history, saved chargers/prices and settings. Recording starts
+  again; do not promise migration or recovery that the old app cannot provide.
+- Put the developer's lost-key explanation and data-loss warning before the
+  feature list in the release notes (`docs/releases/v1.6.7.md`). The vehicle's
+  odometer and other apps are unaffected. Users can keep the old installation
+  if preserving its history matters more than installing this release.
+- Devices already using the replacement signer do not need another uninstall.
+  Later updates signed by the same replacement key must preserve app data.
+- Preserve this exact private key outside git and back it up securely; an APK
+  or certificate fingerprint is not a backup. Never publish the keystore.
 
 - Totals reset: manual "Reset now" and an optional monthly / every-N-months
   schedule clear only Used/Charged/Regen totals, never charge history or

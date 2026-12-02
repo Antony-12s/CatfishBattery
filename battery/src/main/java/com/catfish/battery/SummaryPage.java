@@ -100,7 +100,7 @@ final class SummaryPage extends FrameLayout {
         TimeZone tz = TimeZone.getDefault();
         HistoryModel history = new HistoryModel(parse(sessionsText), new ChargingCost(settings, tz),
                 System.currentTimeMillis(), tz);
-        List<SummaryModel.Tile> tiles = new SummaryModel(parse(statusText), history).tiles();
+        List<SummaryModel.Tile> tiles = new SummaryModel(parse(statusText), history, System.currentTimeMillis()).tiles();
 
         grid.removeAllViews();
         LinearLayout row = null;
