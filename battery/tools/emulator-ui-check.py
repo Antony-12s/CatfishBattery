@@ -80,7 +80,7 @@ for port in (5580, 5581):
         probe.bind(('127.0.0.1', port))
 
 log = (output / 'emulator.log').open('w')
-process = subprocess.Popen([str(SDK / 'emulator/emulator'), '-avd', 'geely_a11', '-port', '5580',
+process = subprocess.Popen([str(SDK / 'emulator/emulator'), '-avd', os.environ.get('CATFISH_AVD', 'geely_a11'), '-port', '5580',
                             '-read-only', '-no-snapshot', '-no-window', '-no-audio', '-no-boot-anim',
                             '-gpu', 'swiftshader', '-memory', '2048'], stdout=log, stderr=subprocess.STDOUT)
 try:
