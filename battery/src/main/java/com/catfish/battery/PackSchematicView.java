@@ -460,12 +460,19 @@ final class PackSchematicView extends View {
     /** The SOC sparkline in the HV PACK card; its window follows the car's state (SocTrend). */
     private void drawTrend(Canvas c,int color) {
         SocTrend t = trend;
-        label(c,t == null ? "SOC" : t.label,SPARK_L,HERO_T+25,12,kicker(),MONO,Paint.Align.LEFT);
         if (t == null || t.empty()) {
+            label(c,t == null ? "SOC" : t.label,SPARK_L,HERO_T+25,12,kicker(),MONO,Paint.Align.LEFT);
             label(c,"collecting data",(SPARK_L+SPARK_R)/2,(SPARK_T+SPARK_B)/2+5,13,muted(),NORMAL,Paint.Align.CENTER);
             return;
         }
-        label(c,t.delta,SPARK_R,HERO_T+25,13,ink(),BOLD,Paint.Align.RIGHT);
+        // Name on the left, change on the right, never touching: shorten the name, then shrink the change, then drop the name.
+        float room = SPARK_R - SPARK_L, gap = 10, deltaSize = 13;
+        String name = t.label;
+        if (measure(name,12,MONO) + gap + measure(t.delta,deltaSize,BOLD) > room) name = SocTrend.shortLabel(name);
+        while (deltaSize > 10 && measure(name,12,MONO) + gap + measure(t.delta,deltaSize,BOLD) > room) deltaSize -= 0.5f;
+        if (measure(name,12,MONO) + gap + measure(t.delta,deltaSize,BOLD) > room) name = "";
+        label(c,name,SPARK_L,HERO_T+25,12,kicker(),MONO,Paint.Align.LEFT);
+        label(c,t.delta,SPARK_R,HERO_T+25,deltaSize,ink(),BOLD,Paint.Align.RIGHT);
         float span = Math.max(1,t.toMs - t.fromMs), range = (float) Math.max(1e-6,t.hi - t.lo);
         sparkLine.rewind();
         for (int i = 0; i < t.soc.length; i++) {

@@ -48,6 +48,12 @@ final class SocTrend {
 
     boolean empty() { return soc.length < 2; }
 
+    /** "SOC · THIS CHARGE" becomes "SOC": the part before the first dot, for when the header is tight. */
+    static String shortLabel(String label) {
+        int dot = label.indexOf(" \u00b7 ");
+        return dot < 0 ? label : label.substring(0, dot);
+    }
+
     static SocTrend of(JSONObject history, JSONObject data, long now, TimeZone zone) {
         JSONObject live = history == null ? null : history.optJSONObject("live");
         JSONObject flow = data == null ? null : data.optJSONObject("flow");

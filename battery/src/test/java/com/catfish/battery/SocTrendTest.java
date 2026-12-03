@@ -101,4 +101,10 @@ public class SocTrendTest {
         SocTrend t = SocTrend.of(new JSONObject().put("points", points), data(4, 0, Double.NaN), NOW, BANGKOK);
         assertEquals(2, t.soc.length);
     }
+
+    @Test public void shortLabelKeepsOnlyTheWordBeforeTheDot() {
+        assertEquals("SOC", SocTrend.shortLabel("SOC \u00b7 THIS CHARGE"));
+        assertEquals("SOC", SocTrend.shortLabel("SOC \u00b7 24 H"));
+        assertEquals("SOC", SocTrend.shortLabel("SOC"));
+    }
 }
