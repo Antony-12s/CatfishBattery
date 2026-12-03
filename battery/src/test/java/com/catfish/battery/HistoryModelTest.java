@@ -71,6 +71,20 @@ public class HistoryModelTest {
     }
 
     @Test
+    public void monthBlockShowsKilometresAndCostPerKmWhenTheChargesHaveThem() throws Exception {
+        String trips = "{\"sessions\":[" + SummaryModelTest.OLDER + "," + SummaryModelTest.NEWER + "],\"live\":null}";
+        HistoryModel m = new HistoryModel(new JSONObject(trips), ChargingCostTest.cost(), WED, ChargingCostTest.BKK);
+        assertEquals("2 charges · 32.0 kWh · ฿228 · 285 km · ฿0.80/km", m.months().get(0).summary);
+        HistoryModel.MonthDrive d = m.monthDrive();
+        assertEquals(285.0, d.km, 0.001);
+        assertEquals(2, d.counted);
+        assertEquals(2, d.total);
+        // without distance the block keeps its old summary
+        assertEquals("2 charges · 40.0 kWh · ฿325", model("null").months().get(0).summary);
+        assertEquals(null, model("null").monthDrive().km);
+    }
+
+    @Test
     public void monthsAreNewestFirstWithTheirTotals() throws Exception {
         List<HistoryModel.Month> months = model("null").months();
         assertEquals(2, months.size());

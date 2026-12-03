@@ -78,6 +78,52 @@ final class HistoryModel {
         return k;
     }
 
+    /**
+     * This month's driving against its charging: the kilometres recorded between charges (the trip figure each charge
+     * carries) and what those same charges cost. Charges from before the odometer was recorded have no trip figure, so
+     * they are left out of both, which keeps the cost per kilometre honest; {@code counted} of {@code total} says how many
+     * of the month's charges took part. A figure the data cannot give is null, never a guess.
+     */
+    static final class MonthDrive {
+        final Double km, money, perKm;
+        final int counted, total;
+        /** The money, formatted with the user's currency, ready for a tile ("--" when unknown). */
+        final String moneyText, perKmText;
+        MonthDrive(Double km, Double money, Double perKm, int counted, int total, ChargingCost cost) {
+            this.km = km;
+            this.money = money;
+            this.perKm = perKm;
+            this.counted = counted;
+            this.total = total;
+            this.moneyText = cost.money(money);
+            this.perKmText = cost.perKm(perKm);
+        }
+    }
+
+    MonthDrive monthDrive() {
+        List<JSONObject> month = new ArrayList<>();
+        for (JSONObject s : all) if (monthKey(s.optLong("start")) == monthKey(now)) month.add(s);
+        return drive(month);
+    }
+
+    private MonthDrive drive(List<JSONObject> rows) {
+        double km = 0;
+        Double money = null;
+        int counted = 0, total = 0;
+        for (JSONObject s : rows) {
+            total++;
+            Double trip = ChargingCost.num(s, "tripKm");
+            if (trip == null || trip < 0) continue;
+            counted++;
+            km += trip;
+            Double c = cost.chargeCost(s, ChargingCost.kwhOf(s));
+            if (c != null) money = (money == null ? 0 : money) + c;
+        }
+        if (counted == 0) return new MonthDrive(null, null, null, 0, total, cost);
+        Double perKm = money != null && km >= 1 ? money / km : null;
+        return new MonthDrive(km, money, perKm, counted, total, cost);
+    }
+
     /** The month against the budget: amber from 80 %, red past it. */
     static String budgetTone(double share) { return share > 1 ? "danger" : share >= 0.8 ? "warn" : ""; }
 
@@ -109,8 +155,11 @@ final class HistoryModel {
     private Month month(List<JSONObject> rows) {
         Calendar c = ChargingModel.cal(rows.get(0).optLong("start"), tz);
         Double money = sumCost(rows);
+        MonthDrive d = drive(rows);
+        String drive = d.km == null ? "" : " · " + UiFormat.fixed(d.km, 0, " km")
+                + (d.perKm == null ? "" : " · " + d.perKmText + "/km");
         Month m = new Month(ChargingModel.MONTHS[c.get(Calendar.MONTH)] + " " + c.get(Calendar.YEAR),
-                plural(rows.size()) + " · " + kwhText(sum(rows)) + (money != null ? " · " + cost.money(money) : ""));
+                plural(rows.size()) + " · " + kwhText(sum(rows)) + (money != null ? " · " + cost.money(money) : "") + drive);
         for (JSONObject s : rows) m.rows.add(row(s, false));
         return m;
     }

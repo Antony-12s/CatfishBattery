@@ -69,6 +69,13 @@ final class SummaryModel {
         HistoryModel.Kpi month = history.kpis().get(0);
         t.add(new Tile(month.label, month.value, month.unit, month.sub));
 
+        HistoryModel.MonthDrive drive = history.monthDrive();
+        String counted = drive.counted + " of " + HistoryModel.plural(drive.total) + " have distance";
+        t.add(new Tile("Distance this month", ChargingModel.fixed(drive.km, 0, ""), unit(drive.km, " km"),
+                drive.km == null ? "needs charges with the odometer" : counted));
+        t.add(new Tile("Cost per km", drive.perKmText, unit(drive.perKm, " /km"),
+                drive.perKm == null ? "" : drive.moneyText + " charged over those km"));
+
         HistoryModel.Row trip = history.latestTrip();
         t.add(trip == null
                 ? new Tile("Latest trip", UiFormat.MISSING, "", "needs two charges with the odometer")

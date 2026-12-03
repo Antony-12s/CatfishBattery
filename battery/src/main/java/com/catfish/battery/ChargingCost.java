@@ -60,6 +60,9 @@ final class ChargingCost {
 
     String rateText(double rate) { return String.format(Locale.ROOT, "%.2f", rate) + " " + symbol() + "/kWh"; }
 
+    /** Cost of one kilometre, two decimals because it is a small number (฿0.85); "--" when unknown. */
+    String perKm(Double v) { return finite(v) ? symbol() + UiFormat.fixed(v, 2, "") : UiFormat.MISSING; }
+
     /** The charge's charger: the driver's pick, else the default for its kind (a parked charge goes with AC). */
     JSONObject chargerOf(JSONObject session) {
         if (settings == null) return null;

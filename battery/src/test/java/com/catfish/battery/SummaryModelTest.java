@@ -33,7 +33,7 @@ public class SummaryModelTest {
         JSONObject status = new JSONObject("{" + FRESH + "\"soc\":80.9,\"rangeKm\":310.4,\"soh\":{\"pct\":92.5,\"source\":\"canspi\"},"
                 + "\"cellMaxV\":4.123,\"cellMinV\":4.101}");
         SummaryModel model = new SummaryModel(status, history(OLDER + "," + NEWER), NOW);
-        assertEquals(6, model.tiles().size());
+        assertEquals(8, model.tiles().size());
         SummaryModel.Tile soc = tile(model, "State of charge");
         assertEquals("81", soc.value);
         assertEquals(" %", soc.unit);
@@ -45,6 +45,40 @@ public class SummaryModelTest {
         assertEquals("22", spread.value);
         assertEquals(" mV", spread.unit);
         assertEquals("highest cell 4.123 V", spread.sub);
+    }
+
+    @Test
+    public void monthDistanceAndCostPerKmUseTheChargesThatHaveDistance() throws Exception {
+        // home ac on-peak 20 kWh: 20/0.9*6 = 133.33; volta dc 12 kWh: 12/0.95*7.5 = 94.74; 285 km together
+        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(OLDER + "," + NEWER), NOW);
+        SummaryModel.Tile km = tile(model, "Distance this month");
+        assertEquals("285", km.value);
+        assertEquals(" km", km.unit);
+        assertEquals("2 of 2 charges have distance", km.sub);
+        SummaryModel.Tile perKm = tile(model, "Cost per km");
+        assertEquals("฿0.80", perKm.value);
+        assertEquals(" /km", perKm.unit);
+        assertEquals("฿228 charged over those km", perKm.sub);
+    }
+
+    @Test
+    public void chargesWithoutDistanceAreLeftOutOfBothSides() throws Exception {
+        String noOdometer = "{\"start\":" + (WED - 2 * DAY) + ",\"end\":" + (WED - 2 * DAY + 3900000L)
+                + ",\"socStart\":40,\"socEnd\":80,\"kwhIn\":19,\"kwhAdded\":20,\"peakKw\":50,\"type\":\"dc\",\"parked\":false,\"charger\":null}";
+        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(noOdometer + "," + NEWER), NOW);
+        assertEquals("95", tile(model, "Distance this month").value);
+        assertEquals("1 of 2 charges have distance", tile(model, "Distance this month").sub);
+        // only the 94.74 charge over 95 km, not the 157.89 one that has no distance
+        assertEquals("฿1.00", tile(model, "Cost per km").value);
+    }
+
+    @Test
+    public void noDistanceMeansDashesNotZero() throws Exception {
+        SummaryModel model = new SummaryModel(new JSONObject("{}"), history(""), NOW);
+        assertEquals("--", tile(model, "Distance this month").value);
+        assertEquals("", tile(model, "Distance this month").unit);
+        assertEquals("--", tile(model, "Cost per km").value);
+        assertEquals("", tile(model, "Cost per km").unit);
     }
 
     @Test
