@@ -562,7 +562,10 @@ final class SettingsPage extends FrameLayout {
     /** Becoming visible reloads only when nothing is being edited, so unsaved edits stay. */
     void setVisibleNow(boolean visible) {
         if (visible && !dirty && !saving) load();
-        if (!visible) clearFocus();
+        if (!visible) {
+            clearFocus();
+            if (keypad != null) keypad.dismiss(); // a pad left open would leak its window when the activity is recreated
+        }
     }
 
     private void load() {
@@ -1054,8 +1057,11 @@ final class SettingsPage extends FrameLayout {
                 b.setMinWidth(ui.dp(84));
                 b.setMinHeight(ui.dp(64));
                 b.setOnClickListener(v -> {
-                    target.setText(PriceKeypad.press(target.getText().toString(), key));
-                    target.setSelection(target.getText().length());
+                    PriceKeypad.Edit edit = PriceKeypad.press(target.getText().toString(),
+                            target.getSelectionStart(), target.getSelectionEnd(), key);
+                    if (!edit.changed) return; // a press that does not fit must not mark the form as edited
+                    target.setText(edit.text);
+                    target.setSelection(Math.min(edit.cursor, target.getText().length()));
                     changed();
                 });
                 line.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
